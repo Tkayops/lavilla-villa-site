@@ -12,3 +12,11 @@ for kind in ('OPTIX', 'CUDA'):
     except TypeError:
         pass
 bpy.context.scene.cycles.device = 'GPU'
+cy = bpy.context.scene.cycles
+try:
+    cy.denoiser = 'OPTIX'                 # GPU denoiser: OIDN on the CPU dominated 4K frame times
+    cy.denoising_use_gpu = True
+except (TypeError, AttributeError):
+    pass
+cy.use_auto_tile = True; cy.tile_size = 4096   # one tile per 4K frame
+print('denoiser', cy.denoiser, 'tile', cy.tile_size)

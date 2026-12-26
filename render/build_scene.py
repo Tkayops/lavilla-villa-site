@@ -20,7 +20,7 @@ FRAMES = int(arg('--frames', man['frames']))
 RES = [int(v) for v in arg('--res', '1920x1080').split('x')]
 SAMPLES = int(arg('--samples', 64))
 SHOT = arg('--shot', 'story')                     # story | build | orbit | daynight | stills
-DEFAULT_FRAMES = {'story': man['frames'], 'build': 240, 'orbit': 120, 'daynight': 120, 'stills': 5}
+DEFAULT_FRAMES = {'story': man['frames'], 'build': 240, 'orbit': 120, 'daynight': 120, 'stills': 9, 'pool': 120, 'masterplan': 120}
 FRAMES = int(arg('--frames', DEFAULT_FRAMES[SHOT]))
 
 C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))   # three -> blender
@@ -90,7 +90,7 @@ MAT = {
     'woodH': pbr_mat('woodH', 'fine_grained_wood', .7),
     'woodLight': pbr_mat('woodLight', 'wood_table_001', .6),
     'woodDark': pbr_mat('woodDark', 'black_walnut_veneer_01', .6),
-    'ground': pbr_mat('ground', 'leafy_grass', .25, tint='#8fb86a', bump=.4),
+    'ground': pbr_mat('ground', 'leafy_grass', .25, tint='#7aa55a', bump=.4),        # deeper, lusher lawn as in the photo
     'dark': flat('dark', '#1b1d1e', .42, .6),
     'glass': glass('glass'),
     'fabric': flat('fabric', '#e8e1d4', 1.), 'fabricDark': flat('fabricDark', '#5f564c', 1.),
@@ -286,6 +286,64 @@ def clear(x, z, r_tree=0.):
     if r_tree and z > 7 and abs(x) < 30 and math.hypot(x, z) < 45: return False   # keep the front open for the teardown views
     return True
 trees = ['island_tree_01', 'island_tree_02', 'island_tree_03']
+def make_palm_collection():
+    """A coconut palm: tapered, leaning curve trunk + 14 drooping alpha-cut fronds (texture drawn with PIL)."""
+    tex = os.path.join(HERE, 'palm_frond.png')                 # shipped with the bundle; regenerated with PIL if missing
+    if not os.path.exists(tex):
+        from PIL import Image, ImageDraw
+        W, H = 1024, 256; im = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+        rr = random.Random(3)
+        for i in range(70):
+            t = i / 70; x = int(t * W); y = H // 2 - int(18 * t); L = int((1 - t * .7) * H * .46)
+            for side in (-1, 1):
+                g = (60 + rr.randint(0, 40), 100 + rr.randint(0, 50), 35 + rr.randint(0, 20), 255)
+                d.line([(x, y), (x + int(L * .55), y + side * L)], fill=g, width=7)
+        d.line([(0, H // 2), (W, H // 2 - 18)], fill=(120, 110, 60, 255), width=9)
+        im.save(tex)
+    fm = bpy.data.materials.new('palm_frond'); fm.use_nodes = True; nt = fm.node_tree
+    b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    ti = nt.nodes.new('ShaderNodeTexImage'); ti.image = img(tex)
+    nt.links.new(ti.outputs['Color'], b.inputs['Base Color']); nt.links.new(ti.outputs['Alpha'], b.inputs['Alpha'])
+    b.inputs['Roughness'].default_value = .6
+    if 'Subsurface Weight' in b.inputs: b.inputs['Subsurface Weight'].default_value = .15
+    tm = pbr_mat('palm_trunk', 'smooth_concrete_floor', 1.5, tint='#8a7a62', bump=.6)
+    col = bpy.data.collections.new('palm'); LIB.children.link(col)
+    cu = bpy.data.curves.new('palm_trunk', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = .2; cu.bevel_resolution = 3
+    sp = cu.splines.new('BEZIER'); sp.bezier_points.add(2)
+    for i, (co, r) in enumerate((((0, 0, 0), 1.25), ((.5, 0, 5), 1.0), ((1.6, 0, 10), .8))):
+        bp = sp.bezier_points[i]; bp.co = co; bp.radius = r; bp.handle_left_type = bp.handle_right_type = 'AUTO'
+    trunk = bpy.data.objects.new('palm_trunk', cu); trunk.data.materials.append(tm); col.objects.link(trunk)
+    top = Vector((1.6, 0, 10))
+    for i in range(14):
+        a = i / 14 * 2 * math.pi
+        bm = bmesh.new(); segs = 8
+        for k in range(segs + 1):
+            t = k / segs; x = t * 4.2; z = -1.6 * t * t + .6 * t
+            for v in (-.55 * (1 - .6 * t), .55 * (1 - .6 * t)): bm.verts.new((x, v, z))
+        bm.verts.ensure_lookup_table()
+        for k in range(segs): bm.faces.new((bm.verts[2 * k], bm.verts[2 * k + 1], bm.verts[2 * k + 3], bm.verts[2 * k + 2]))
+        me = bpy.data.meshes.new('frond'); bm.to_mesh(me); bm.free()
+        uv = me.uv_layers.new()
+        for poly in me.polygons:
+            for li in poly.loop_indices:
+                vi = me.loops[li].vertex_index; k, side = divmod(vi, 2); uv.data[li].uv = (k / segs, side)
+        me.materials.append(fm)
+        fr = bpy.data.objects.new('frond', me); fr.location = top
+        fr.rotation_euler = (0, -random.Random(i).uniform(-.25, .15), a); col.objects.link(fr)
+    return col
+PALM = make_palm_collection()
+def palm(x, z, metres, rot=None):
+    e = bpy.data.objects.new('m_palm', None); e.instance_type = 'COLLECTION'; e.instance_collection = PALM
+    e.location = v3(x, 0, z); e.rotation_euler = (0, 0, math.radians(rnd.uniform(0, 360) if rot is None else rot)); e.scale = (metres / 11,) * 3
+    bpy.context.collection.objects.link(e); GARDEN.append(e)
+for x, z, h in ((-12.5, -9, 12), (12.5, -9.5, 13), (-13.5, 5, 11), (18, -6, 12.5), (-24, 12, 13), (25, 4, 12), (-6, -12, 14), (7, -13, 13)):
+    palm(x, z, h)
+n = 0
+while n < 40:
+    a, r = rnd.uniform(0, 2 * math.pi), 18 + rnd.random() * 60
+    x, z = math.cos(a) * r, math.sin(a) * r
+    if not clear(x, z, 2): continue
+    palm(x, z, rnd.uniform(10, 15)); n += 1
 TREE_H = {t: max(height(TR.format(t)), .1) for t in trees}          # native model heights, to scale to real metres
 def tree(t, x, z, metres, rot=None):
     put(TR.format(t), x, 0, z, rnd.uniform(0, 360) if rot is None else rot, metres / TREE_H[t])
@@ -340,7 +398,7 @@ bg_sky = wn.new('ShaderNodeBackground'); bg_sky.inputs['Strength'].default_value
 mix = wn.new('ShaderNodeMixShader')
 wl.new(env.outputs['Color'], bg_day.inputs['Color']); wl.new(sky.outputs['Color'], bg_sky.inputs['Color'])
 wl.new(bg_day.outputs[0], mix.inputs[1]); wl.new(bg_sky.outputs[0], mix.inputs[2]); wl.new(mix.outputs[0], out.inputs['Surface'])
-sun_d = bpy.data.lights.new('sun', 'SUN'); sun_d.angle = math.radians(.6)
+sun_d = bpy.data.lights.new('sun', 'SUN'); sun_d.angle = math.radians(3.5)      # soft, slightly hazy shadows as in the photo
 sun = bpy.data.objects.new('sun', sun_d); bpy.context.collection.objects.link(sun); sun.rotation_mode = 'QUATERNION'
 
 def sun_dir(el, az):
@@ -348,18 +406,27 @@ def sun_dir(el, az):
     return v3(math.sin(phi) * math.sin(th), math.cos(phi), math.sin(phi) * math.cos(th)).normalized()
 
 day, gold = Vector(hex_rgb('#fff2df')), Vector(hex_rgb('#ffa565'))
+NIGHT_LIGHTS = []                                               # garden uplights + pool lights, on after dusk
+for x, y, z, w in ((-4.7, .1, 8.9, 'pool'), (5.4, .1, 8.9, 'pool'), (-14, .3, 6, 'up'), (13, .3, 5, 'up'), (-12, .3, -8, 'up'), (12, .3, -8.5, 'up'), (0, .3, -9.5, 'up')):
+    d_ = bpy.data.lights.new('night_' + w, 'POINT' if w == 'pool' else 'SPOT'); d_.color = hex_rgb('#7fd6e0' if w == 'pool' else '#ffcf8a')
+    if w == 'up': d_.spot_size = math.radians(70); d_.shadow_soft_size = .3
+    o_ = bpy.data.objects.new(d_.name, d_); o_.location = v3(x, y, z); bpy.context.collection.objects.link(o_)
+    if w == 'up': o_.rotation_euler = (0, 0, 0)                   # spot points down by default; flip to point up
+    if w == 'up': o_.rotation_euler = (math.pi, 0, 0)
+    NIGHT_LIGHTS.append((d_, 120 if w == 'pool' else 900))
 def key_light(f, t, el, az, night=0.0, sky_mix=None):
     """t: 0 day → 1 golden hour; night: 0..1 extra interior glow; sky_mix: 0 = HDRI, 1 = physical sky."""
     d = sun_dir(el, az)
     sun.rotation_quaternion = (-d).to_track_quat('-Z', 'Y'); sun.keyframe_insert('rotation_quaternion', frame=f)
-    sun_d.energy = max(0.0, (4.5 - 2.0 * t) * min(1.0, max(0.0, (el + 2) / 8))); sun_d.color = day.lerp(gold, t)
+    sun_d.energy = max(0.0, (3.4 - 1.4 * t) * min(1.0, max(0.0, (el + 2) / 8))); sun_d.color = day.lerp(gold, t)
     sun_d.keyframe_insert('energy', frame=f); sun_d.keyframe_insert('color', frame=f)
     for k, v in (('sun_elevation', math.radians(el)), ('sun_rotation', math.atan2(d.x, d.y))):
         if hasattr(sky, k): setattr(sky, k, v); sky.keyframe_insert(k, frame=f)
     m = (min(1.0, max(0.0, (t - .3) / .3)) if sky_mix is None else sky_mix)
     mix.inputs[0].default_value = m; mix.inputs[0].keyframe_insert('default_value', frame=f)
     bg_sky.inputs['Strength'].default_value = .35 * (1 - .8 * night) + .06; bg_sky.inputs['Strength'].keyframe_insert('default_value', frame=f)
-    glow = max(t, night)
+    glow = max(.45, t, night)                                   # the photo shows the interior lit even by day
+    for d_, w_ in NIGHT_LIGHTS: d_.energy = w_ * max(night, smooth(.55, .9, t) * .6); d_.keyframe_insert('energy', frame=f)
     for L in LIGHTS: L.energy = 120 + 220 * glow; L.keyframe_insert('energy', frame=f)
     for name, lo, hi in (('bulb', 2, 12), ('led', 0, 8)):
         b = MAT[name].node_tree.nodes['Principled BSDF'].inputs['Emission Strength']
@@ -429,7 +496,7 @@ elif SHOT == 'build':                    # the villa assembles phase by phase wh
 
 elif SHOT == 'orbit':                    # seamless 360° turntable: frame i = i * 3°
     for e in GARDEN:                                         # turntable only: clear the trees around the villa
-        if e.instance_collection and 'island_tree' in e.instance_collection.name and e.location.xy.length < 27:
+        if e.instance_collection and ('island_tree' in e.instance_collection.name or e.instance_collection.name == 'palm') and e.location.xy.length < 27:
             e.hide_render = True
     for f in range(1, FRAMES + 1):
         ang = math.radians(45 + 360 * (f - 1) / FRAMES)
@@ -449,20 +516,47 @@ elif SHOT == 'daynight':                 # fixed hero camera, morning → noon �
         t = smooth(.5, .72, x); night = smooth(.7, .92, x)
         key_cam(f, (22, 1.7, 21), (0, 4.8, 0), 44)
         key_groups(f, REST); key_light(f, t, el, az, night=night, sky_mix=smooth(.35, .62, x))
-        scene.view_settings.exposure = 1.6 * night; scene.view_settings.keyframe_insert('exposure', frame=f)
+        scene.view_settings.exposure = 2.2 * night; scene.view_settings.keyframe_insert('exposure', frame=f)
     META['times'] = {'0': '06:30', '0.34': '12:00', '0.68': '18:00', '1': '21:30'}
 
 elif SHOT == 'stills':                   # living, kitchen, dining, terrace, aerial
     SH = [('living', (.6, 2.0, 3.6), (-4.5, 1.4, -1.2), 55, .55),
           ('kitchen', (-.6, 1.9, 1.4), (3.8, 1.3, -2.6), 55, .55),
           ('dining', (2.6, 2.0, .9), (-.4, 1.2, -2.8), 50, .6),
-          ('terrace', (-5.5, 5.9, 3.9), (2, 1.0, 14), 58, .35),
-          ('aerial', (-38, 34, 40), (0, 2, 0), 38, .2)]
+          ('terrace', (-5.0, 6.7, 4.7), (2, .6, 16), 55, .35),      # above the planter, looking over pools and garden
+          ('aerial', (-34, 30, 36), (0, 2.5, 0), 36, .2),
+          ('louvres', (2.2, 5.6, 9.4), (5.6, 6.3, 4.4), 30, .25),
+          ('soffit', (10.5, 4.4, 9.0), (2.0, 7.4, 3.0), 58, .25),
+          ('stone', (3.4, 1.3, 10.2), (.2, .3, 7.6), 40, .3),
+          ('glass', (9.6, 2.0, 7.6), (6.4, 2.1, 4.4), 40, .3)]
+    near = [e for e in GARDEN if e.instance_collection and ('island_tree' in e.instance_collection.name or e.instance_collection.name == 'palm') and e.location.xy.length < 27]
     META['stills'] = [n for n, *_ in SH]
     for f, (n, pos, tgt, fov, t) in enumerate(SH, 1):
         key_cam(f, pos, tgt, fov); key_groups(f, REST); key_light(f, t, 30 - 20 * t, -38)
+        for e in near: e.hide_render = (n == 'aerial'); e.keyframe_insert('hide_render', frame=f)   # clear view for the aerial only
     for fc in (cam.animation_data.action.fcurves if hasattr(cam.animation_data.action, 'fcurves') else []):
         for kp in fc.keyframe_points: kp.interpolation = 'CONSTANT'
+
+elif SHOT == 'pool':                     # golden-hour dolly along the twin pools and deck
+    for f in range(1, FRAMES + 1):
+        x = (f - 1) / max(1, FRAMES - 1)
+        key_cam(f, (-11 + 22 * x, 1.25, 13.5 - 1.5 * math.sin(math.pi * x)), (-3 + 6 * x, 1.8, 5), 42)
+        key_groups(f, REST); key_light(f, .78, 9, -20)
+
+elif SHOT == 'masterplan':               # top-down site plan → crane up and tilt into a 3/4 aerial
+    for e in GARDEN:
+        if e.instance_collection and ('island_tree' in e.instance_collection.name or e.instance_collection.name == 'palm') and e.location.xy.length < 24:
+            e.hide_render = True
+    for f in range(1, FRAMES + 1):
+        x = smooth(0, 1, (f - 1) / max(1, FRAMES - 1))
+        pos = (-30 * x, 72 - 40 * x, .5 + 39.5 * x); tgt = (0, 0, 2.5 * x)
+        key_cam(f, pos, tgt, 38 + 2 * x); key_groups(f, REST); key_light(f, 0, 55, -30)
+    from bpy_extras.object_utils import world_to_camera_view
+    scene.frame_set(1)
+    def proj(p):
+        c = world_to_camera_view(scene, cam, v3(*p)); return {'x': round(c.x, 4), 'y': round(1 - c.y, 4)}
+    META['legend'] = [dict(proj(p), label=l) for p, l in (((0, 4, 0), 'Вилла 140 м²'), ((-4.7, .3, 8.9), 'Бассейны'), ((.75, 0, 18), 'Дорожка к дому'),
+                                                          ((-16, 0, 8), 'Тропический сад'), ((0, 0, -22), 'Буфер джунглей'))]
 
 # ---------------------------------------------------------------- render settings
 r = scene.render

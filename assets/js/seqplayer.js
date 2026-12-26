@@ -4,6 +4,7 @@
 //   p.bindScroll(trackEl) | p.bindDrag(el) | p.bindRange(inputEl) | p.autoplay({ fps:24 })
 //   p.on('progress', e => e.detail.progress /* 0..1 */)
 //   p.project(nx, ny) -> { x, y } CSS px inside the canvas for a normalized image coordinate
+//   p.setHiRes(urls4k)  optional 3840×2160 tier, see "4K tier" below
 //
 // Rendering: the displayed frame index `cur` follows `target` with exponential smoothing, and the two
 // nearest loaded frames are cross-faded by the fractional index (A, then B with globalAlpha = fraction).
@@ -13,25 +14,48 @@
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mod = (a, n) => ((a % n) + n) % n;
 
+/** Uncached loader: resolves the decoded <img>, or null on failure. */
+export function decodeImage(url) {
+  return new Promise((res) => {
+    const im = new Image();
+    let done = false;
+    const ok = () => { if (!done) { done = true; res(im); } };
+    im.decoding = 'async';
+    // decode() can stay pending in background tabs, so 'load' + a short grace period also resolves
+    im.onload = () => setTimeout(ok, 400);
+    im.onerror = () => { if (!done) { done = true; res(null); } };
+    im.src = url;
+    im.decode().then(ok, () => { if (!im.complete || !im.naturalWidth) { if (!done) { done = true; res(null); } } });
+  });
+}
 const imgCache = new Map();
-/** Shared image loader: decodes once per URL (img.decode()), resolves null on failure. */
+/** Shared image loader: decodes once per URL and keeps it (1080p frames, stills). */
 export function loadImage(url) {
   let p = imgCache.get(url);
-  if (!p) {
-    p = new Promise((res) => {
-      const im = new Image();
-      let done = false;
-      const ok = () => { if (!done) { done = true; res(im); } };
-      im.decoding = 'async';
-      // decode() can stay pending in background tabs, so 'load' + a short grace period also resolves
-      im.onload = () => setTimeout(ok, 400);
-      im.onerror = () => { if (!done) { done = true; res(null); } };
-      im.src = url;
-      im.decode().then(ok, () => { if (!im.complete || !im.naturalWidth) { if (!done) { done = true; res(null); } } });
-    });
-    imgCache.set(url, p);
-  }
+  if (!p) { p = decodeImage(url); imgCache.set(url, p); }
   return p;
+}
+
+/* ---------- 4K tier ----------
+   The 1080p sequence (`urls`) always loads first, so playback starts immediately and scrubbing never
+   waits for 4K. setHiRes(urls) registers a same-length 3840×2160 sequence (site.js passes one only when
+   assets/seq4k/<shot>/meta.json exists). The player uses it only while ALL of these hold:
+     - the canvas needs it: CSS width × devicePixelRatio > hiMinPx (2200),
+     - the connection isn't constrained: navigator.connection.saveData is off and effectiveType is not
+       slow-2g / 2g / 3g (re-checked on the connection 'change' event),
+     - the canvas is on screen and the coarse 1080p pass (every 16th frame) has loaded.
+   Upgrades are fetched nearest-to-playhead first, `hiConcurrency` at a time, and only inside a window of
+   ±hiWindow (8) frames around the playhead. Whenever the playhead moves, 4K images outside the window are
+   dropped and those frames draw from their 1080p image again, so a player holds at most 2·hiWindow+1
+   decoded 4K frames. Leaving the screen, shrinking the window or losing the conditions drops all of them.
+   4K images bypass the shared cache above (it would pin them in memory). The 1080p tier keeps the DPR cap
+   of 2; the 4K tier allows up to hiMaxDpr (3) with the backing store capped at hiMaxPx (3840) wide.
+   project()/labels stay in normalized image space, which both tiers share (same 16:9 aspect).
+   QA override: opts.hiForce = true | false skips the display/connection test. */
+const SLOW_NET = new Set(['slow-2g', '2g', '3g']);
+export function connectionAllowsHi() {
+  const c = typeof navigator !== 'undefined' ? navigator.connection : null;
+  return !(c && (c.saveData || SLOW_NET.has(c.effectiveType)));
 }
 
 /** Coarse-to-fine order: every 16th frame, then 8th, 4th, 2nd, 1st. */
@@ -59,6 +83,11 @@ export class SeqPlayer extends EventTarget {
       focus: [0.5, 0.5],               // cover-fit anchor
       maxDpr: 2,
       settle: true,                    // at rest, ease onto a whole frame (avoids ghosting on moving cameras)
+      hiMinPx: 2200,                   // 4K tier: canvas device-pixel width that needs it
+      hiWindow: 8,                     // 4K tier (≈17 decoded frames ≈ 0.5 GB): keep decoded 4K frames only within ±hiWindow of the playhead
+      hiConcurrency: 2,
+      hiMaxDpr: 3, hiMaxPx: 3840,
+      hiForce: undefined,
     }, opts);
     this.cur = 0; this.target = 0; this.vel = 0;
     this.visible = false; this.dirty = true; this.raf = 0; this.last = 0;
@@ -66,7 +95,14 @@ export class SeqPlayer extends EventTarget {
     this.cw = 1; this.ch = 1; this.iw = 1920; this.ih = 1080;
     this._lastEmit = -1;
     this._unbind = [];
+    this.hiUrls = null; this.hi = []; this._hiOn = false; this._hiGen = 0; this._hiInflight = 0; this._hiC = -1;
     this.setUrls(this.o.urls);
+    const conn = typeof navigator !== 'undefined' ? navigator.connection : null;
+    if (conn && conn.addEventListener) {
+      const onConn = () => this._hiCheck();
+      conn.addEventListener('change', onConn);
+      this._unbind.push(() => conn.removeEventListener('change', onConn));
+    }
 
     this._ro = new ResizeObserver(() => this.resize());
     this._ro.observe(canvas);
@@ -74,6 +110,7 @@ export class SeqPlayer extends EventTarget {
       const v = es[es.length - 1].isIntersecting;
       if (v && !this.visible && Math.abs(this.target - this.cur) > this.n * 0.2) this.cur = this.target; // jumped in: snap
       this.visible = v; if (v) { this.dirty = true; this.kick(); }
+      this._hiCheck();
     });
     this._ioVis.observe(canvas);
     if (this.o.preload === 'now') this.startLoading();
@@ -102,6 +139,7 @@ export class SeqPlayer extends EventTarget {
     this.requested = new Uint8Array(this.n);
     this._loadedCount = 0;
     this.order = progressiveOrder(this.n);
+    this.hiUrls = null; this._hiDrop();
     this.cur = this.target = this.o.loop ? p * this.n : p * Math.max(0, this.n - 1);
     this.dirty = true;
     if (this._loading) { this._loading = false; this.startLoading(); }
@@ -135,6 +173,7 @@ export class SeqPlayer extends EventTarget {
           this.dirty = true; this.kick();
           this.emit('load', { loaded: this._loadedCount, total: this.n, index: i });
           if (this._loadedCount === this.n) this.emit('loaded', { total: this.n });
+          if (this.hiUrls && !this._hiOn && this._loadedCount === this._coarseCount()) this._hiCheck();
         }
       }
     };
@@ -143,12 +182,85 @@ export class SeqPlayer extends EventTarget {
 
   resize() {
     const r = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(devicePixelRatio || 1, this.o.maxDpr);
     this.cw = Math.max(1, r.width); this.ch = Math.max(1, r.height);
+    let dpr = Math.min(devicePixelRatio || 1, this._hiOn ? this.o.hiMaxDpr : this.o.maxDpr);
+    if (this._hiOn) dpr = Math.min(dpr, Math.max(1, this.o.hiMaxPx / this.cw));
     const w = Math.round(this.cw * dpr), h = Math.round(this.ch * dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     this.dpr = dpr; this.dirty = true; this.kick();
     this.emit('resize', { width: this.cw, height: this.ch });
+    this._hiCheck();
+  }
+
+  // ---------- 4K tier (see the comment at the top) ----------
+  /** Register the 4K sequence (same frame count as `urls`); pass null to remove it. */
+  setHiRes(urls) {
+    this._hiDrop();
+    this.hiUrls = urls && urls.length === this.n ? urls.slice() : null;
+    this._hiCheck();
+  }
+  get tier() { return this._hiOn ? '4k' : '1080p'; }
+  get hiCount() { return this.hi.reduce((s, im) => s + (im ? 1 : 0), 0); }
+  _coarseCount() { return Math.min(this.n, Math.ceil(this.n / 16) + 1); }
+  _hiWanted() {
+    if (!this.hiUrls || !this.visible || this._loadedCount < this._coarseCount()) return false;
+    if (this.o.hiForce !== undefined) return !!this.o.hiForce;
+    return this.cw * (devicePixelRatio || 1) > this.o.hiMinPx && connectionAllowsHi();
+  }
+  _hiCheck() {
+    const on = this._hiWanted();
+    if (on === this._hiOn) { if (on) this._hiPump(); return; }
+    this._hiOn = on;
+    if (!on) this._hiDrop();
+    this.emit('tier', { tier: this.tier });
+    this.resize();                       // DPR cap depends on the tier
+    if (on) { this._hiC = -1; this._hiPump(); }
+  }
+  /** forget every 4K image (frames fall back to 1080p) and orphan in-flight requests */
+  _hiDrop() {
+    this._hiGen++;
+    this.hi = new Array(this.n).fill(null);
+    this.hiPending = new Uint8Array(this.n); this.hiFailed = new Uint8Array(this.n);
+    this.dirty = true;
+  }
+  _hiCenter() { const c = Math.round(this.target); return this.o.loop ? mod(c, this.n) : clamp(c, 0, this.n - 1); }
+  _hiDist(i, c) { const d = Math.abs(i - c); return this.o.loop ? Math.min(d, this.n - d) : d; }
+  /** playhead moved to a new whole frame: evict outside the window, refill inside it */
+  _hiMove() {
+    const c = this._hiCenter();
+    if (c === this._hiC) return;
+    this._hiC = c;
+    const W = this.o.hiWindow;
+    for (let i = 0; i < this.n; i++) if (this.hi[i] && this._hiDist(i, c) > W) this.hi[i] = null;
+    this._hiPump();
+  }
+  _hiNext() {
+    const c = this._hiCenter(), W = this.o.hiWindow;
+    for (let d = 0; d <= W; d++) for (const sgn of d ? [1, -1] : [1]) {
+      let i = c + d * sgn;
+      if (this.o.loop) i = mod(i, this.n); else if (i < 0 || i >= this.n) continue;
+      if (!this.hi[i] && !this.hiPending[i] && !this.hiFailed[i]) return i;
+    }
+    return -1;
+  }
+  _hiPump() {
+    while (this._hiOn && this._hiInflight < this.o.hiConcurrency) {
+      const i = this._hiNext(); if (i < 0) return;
+      const gen = this._hiGen;
+      this.hiPending[i] = 1; this._hiInflight++;
+      decodeImage(this.hiUrls[i]).then((im) => {
+        this._hiInflight--;
+        if (gen !== this._hiGen) return this._hiPump();
+        this.hiPending[i] = 0;
+        if (!im) this.hiFailed[i] = 1;
+        else if (this._hiOn && this._hiDist(i, this._hiCenter()) <= this.o.hiWindow) {
+          this.hi[i] = im;
+          if (Math.abs(i - mod(this.cur, this.n)) < 1.5) { this.dirty = true; this.kick(); }
+          this.emit('hires', { index: i, held: this.hiCount });
+        }
+        this._hiPump();
+      });
+    }
   }
 
   /** cover-fit transform in CSS px */
@@ -227,6 +339,7 @@ export class SeqPlayer extends EventTarget {
       if (Math.abs(this.target - this.cur) < 0.004) this.cur = this.target;
       this.dirty = true; active = true;
     }
+    if (this._hiOn) this._hiMove();
     if (this.dirty) { this.draw(); this.dirty = false; }
     const p = this.progress;
     if (Math.abs(p - this._lastEmit) > 1e-5) { this._lastEmit = p; this.emit('progress', { progress: p, frame: this.o.loop ? mod(this.cur, this.n) : this.cur, frames: this.n }); }
@@ -239,7 +352,8 @@ export class SeqPlayer extends EventTarget {
     for (let k = 0; k < n; k++) {
       const j = i + k * dir;
       if (!this.o.loop && (j < 0 || j >= n)) return null;
-      const im = this.imgs[this.o.loop ? mod(j, n) : j];
+      const q = this.o.loop ? mod(j, n) : j;
+      const im = this.hi[q] || this.imgs[q];
       if (im) return { j, im };
     }
     return null;

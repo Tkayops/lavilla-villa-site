@@ -41,8 +41,8 @@ img{display:block;max-width:100%}
 header{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:24px var(--gut);transition:background .4s,padding .4s,box-shadow .4s}
 header.solid{background:rgba(18,21,17,.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:14px var(--gut);box-shadow:0 1px 0 rgba(255,255,255,.06)}
 .logo{font-family:Montserrat;font-weight:500;font-size:22px;letter-spacing:.04em}
-nav#nav{display:flex;gap:clamp(14px,2.1vw,36px)}
-nav#nav a{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.78;transition:opacity .2s;position:relative;padding:6px 0}
+nav#nav{display:flex;gap:clamp(14px,1.9vw,34px)}
+nav#nav a{font-size:11px;letter-spacing:.08em;white-space:nowrap;text-transform:uppercase;opacity:.78;transition:opacity .2s;position:relative;padding:6px 0}
 nav#nav a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .35s var(--ease)}
 nav#nav a:hover,nav#nav a.on{opacity:1}
 nav#nav a.on::after{transform:scaleX(1)}
@@ -238,6 +238,84 @@ input[type=range]:focus-visible{outline:2px solid var(--wood-2);outline-offset:8
 .thumb:hover{opacity:.85}
 .thumb[aria-selected=true]{opacity:1;box-shadow:0 0 0 2px var(--text)}
 
+/* masterplan */
+#masterplan .pin{background:#0b0d0a}
+.mstage{position:absolute;inset:0}
+.mgrid{position:absolute;inset:0;pointer-events:none;opacity:.55;background-image:linear-gradient(rgba(244,241,234,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(244,241,234,.09) 1px,transparent 1px);background-size:64px 64px;mix-blend-mode:screen}
+.mshade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(10,12,9,.86) 0%,rgba(10,12,9,.62) 26%,rgba(10,12,9,0) 50%),linear-gradient(0deg,rgba(10,12,9,.55),rgba(10,12,9,0) 30%)}
+.mpins{position:absolute;inset:0;pointer-events:none}
+.mpin{position:absolute;left:0;top:0;opacity:0;display:flex;align-items:center;gap:8px;will-change:transform,opacity}
+.mpin i{flex:none;width:28px;height:28px;margin-left:-14px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--moss);font-style:normal;font-family:Montserrat;font-size:12px;font-weight:600;box-shadow:0 0 0 6px rgba(244,241,234,.2),0 6px 20px rgba(0,0,0,.4);transition:background .25s,box-shadow .25s}
+.mpin span{background:rgba(18,21,17,.66);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.14);padding:6px 11px;border-radius:3px;font-size:12px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+.mpin.flip{flex-direction:row-reverse}
+.mpin.flip i{margin:0 -14px 0 0}
+.mpin.hl i{background:var(--wood-2);color:#fff;box-shadow:0 0 0 10px rgba(199,154,107,.28),0 6px 20px rgba(0,0,0,.4)}
+.mpanel{position:absolute;left:var(--gut);top:max(96px,12vh);bottom:6vh;width:min(400px,38vw);display:flex;flex-direction:column}
+.mpanel .eyebrow{color:var(--ink-dim)}
+.mpanel h2{font-family:Montserrat;font-weight:500;font-size:clamp(30px,3.4vw,52px);line-height:1;letter-spacing:-.025em;margin:14px 0 16px}
+.mpanel p{margin:0 0 22px;font-size:15px;line-height:1.55;color:var(--ink-dim)}
+.mlegend{list-style:none;margin:0;padding:0;border-top:1px solid rgba(244,241,234,.14);transition:opacity .5s}
+.mlegend.dim{opacity:.55}
+.mlegend li{border-bottom:1px solid rgba(244,241,234,.12)}
+.mlegend button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:30px 1fr;gap:2px 10px;width:100%;padding:10px 0;color:var(--ink-dim);transition:color .25s}
+.mlegend button:focus-visible{outline:2px solid var(--wood-2)}
+.mlegend li.hl button,.mlegend button:hover{color:var(--ink)}
+.mlegend i{grid-row:span 2;width:22px;height:22px;border-radius:50%;border:1px solid currentColor;display:grid;place-items:center;font-style:normal;font-family:Montserrat;font-size:11px}
+.mlegend li.hl i{background:var(--wood-2);border-color:var(--wood-2);color:#fff}
+.mlegend b{font-size:15px;font-weight:600}
+.mlegend span{font-size:12.5px;color:var(--ink-faint)}
+.mmeter{position:absolute;right:var(--gut);bottom:6vh;min-width:260px;text-align:right}
+.mmeter .vw{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-dim)}
+.mmeter .tr{height:2px;background:rgba(244,241,234,.18);margin-top:12px;border-radius:2px;overflow:hidden}
+.mmeter .tr i{display:block;height:100%;background:var(--ink);transform-origin:left;transform:scaleX(0)}
+.mstats{display:grid;grid-template-columns:repeat(3,auto);justify-content:end;gap:6px 26px;margin:18px 0 0}
+.mstats dt{font-size:11px;color:var(--ink-faint);letter-spacing:.06em;text-transform:uppercase}
+.mstats dd{margin:4px 0 0;font-family:Montserrat;font-size:clamp(22px,2.2vw,32px);letter-spacing:-.02em}
+.mstats dd small{font-size:.5em;margin-left:3px}
+
+/* pool */
+#pool .pin{background:#0e100d}
+.pshade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(10,12,9,.7) 0%,rgba(10,12,9,.35) 34%,rgba(10,12,9,0) 60%),linear-gradient(0deg,rgba(10,12,9,.7) 0%,rgba(10,12,9,0) 36%),linear-gradient(180deg,rgba(10,12,9,.45) 0%,rgba(10,12,9,0) 24%)}
+.ptint{position:absolute;inset:0;pointer-events:none;opacity:0;mix-blend-mode:overlay;background:radial-gradient(ellipse 80% 70% at 70% 30%,#ffb46a 0%,#e0763a 55%,#5a2f1d 100%)}
+#pool.placeholder canvas{filter:saturate(1.12) brightness(.97) sepia(.12)}
+.ptitle{position:absolute;left:var(--gut);top:max(110px,15vh);max-width:min(640px,86vw);will-change:opacity,transform}
+.ptitle .eyebrow{color:var(--ink-dim)}
+.ptitle h2{font-family:Montserrat;font-weight:500;font-size:clamp(44px,7vw,112px);line-height:.92;letter-spacing:-.03em;margin:16px 0 14px;text-shadow:0 2px 30px rgba(0,0,0,.35)}
+.ptitle p{margin:0;font-size:clamp(15px,1.3vw,19px);line-height:1.55;color:var(--ink-dim);max-width:520px;text-shadow:0 1px 16px rgba(0,0,0,.5)}
+.psteps{position:absolute;right:var(--gut);bottom:6vh;width:min(360px,40vw)}
+.psteps .bar{height:1px;background:rgba(244,241,234,.22);margin-bottom:12px}
+.psteps .bar i{display:block;height:100%;background:var(--ink);transform-origin:left;transform:scaleX(0)}
+.psteps ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.psteps button{all:unset;cursor:pointer;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-faint);text-shadow:0 1px 8px rgba(0,0,0,.6);transition:color .3s}
+.psteps button:hover{color:var(--ink-dim)}
+.psteps button.on{color:var(--ink)}
+.psteps button:focus-visible{outline:2px solid var(--wood-2);outline-offset:4px}
+.psteps em{display:block;font-style:normal;font-family:Montserrat;font-size:11px;color:var(--wood-2);margin-bottom:4px}
+
+/* materials wall */
+.mat{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-areas:"view wall" "view spec";grid-template-rows:auto 1fr;gap:18px 24px}
+.mview{grid-area:view;position:relative;border-radius:6px;overflow:hidden;background:#cfc7b8;min-height:480px}
+.mview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(calc(var(--z,1) * 1.04));transition:opacity .55s ease,transform 1.4s var(--ease)}
+.mview img.on{opacity:1;transform:scale(var(--z,1))}
+.mview .mtag{position:absolute;left:18px;top:18px;z-index:2}
+.mwall{grid-area:wall;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mtile{position:relative;border:0;padding:0;border-radius:4px;overflow:hidden;aspect-ratio:1/1;background:#cfc7b8;text-align:left;outline-offset:3px;transition:transform .35s var(--ease)}
+.mtile .im{position:absolute;inset:0;overflow:hidden}
+.mtile img{width:100%;height:100%;object-fit:cover;transform:scale(var(--z,1));transition:transform 1.2s var(--ease)}
+.mtile:hover img{transform:scale(calc(var(--z,1) * 1.08))}
+.mtile::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(10,12,9,.7),rgba(10,12,9,0) 55%);pointer-events:none}
+.mtile .nm{position:absolute;left:12px;right:12px;bottom:10px;z-index:1;color:#fff;font-size:13px;font-weight:600;line-height:1.25}
+.mtile .nm em{display:block;font-style:normal;font-family:Montserrat;font-size:10px;letter-spacing:.14em;color:var(--wood-2);margin-bottom:3px}
+.mtile.pv{box-shadow:0 0 0 2px var(--wood)}
+.mtile[aria-selected=true]{box-shadow:0 0 0 2px var(--text)}
+.mspec{grid-area:spec;background:var(--moss);color:var(--ink);border-radius:4px;padding:clamp(22px,2.4vw,34px);align-self:start}
+.mspec .ix{font-family:Montserrat;font-size:12px;color:var(--wood-2);letter-spacing:.12em}
+.mspec h3{margin:8px 0 10px;font-family:Montserrat;font-weight:500;font-size:clamp(24px,2.2vw,34px);letter-spacing:-.02em}
+.mspec p{margin:0 0 18px;font-size:14px;line-height:1.55;color:var(--ink-dim)}
+.mspec dl{margin:0;display:grid;gap:12px;border-top:1px solid rgba(255,255,255,.12);padding-top:16px}
+.mspec dt{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-faint)}
+.mspec dd{margin:3px 0 0;font-size:14.5px;font-weight:500;line-height:1.45}
+
 /* services */
 .svc{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid rgba(0,0,0,.14)}
 .svc article{padding:32px 24px 40px 0;border-right:1px solid rgba(0,0,0,.1);margin-right:24px;transition:transform .4s var(--ease)}
@@ -354,6 +432,10 @@ footer .bottom{grid-column:1/-1;display:flex;justify-content:space-between;gap:2
   .rail ol button::after{width:10px}
   .rail ol button.on::after{width:22px}
   .bpanel{width:min(420px,58vw)}
+  .mpanel{width:min(400px,52vw)}
+  .mat{grid-template-columns:1fr;grid-template-areas:"view" "wall" "spec";grid-template-rows:auto}
+  .mwall{grid-template-columns:repeat(4,1fr)}
+  .mview{aspect-ratio:16/10;min-height:0}
   .dnctl{grid-template-columns:1fr}
   .svc{grid-template-columns:1fr 1fr}
   .svc article{margin-right:0;padding-right:20px;border-right:0;border-bottom:1px solid rgba(0,0,0,.1)}
@@ -388,6 +470,31 @@ footer .bottom{grid-column:1/-1;display:flex;justify-content:space-between;gap:2
   .bmeter .big{font-size:44px}
   .bmeter .nm{font-size:13px;max-width:52vw;margin-left:auto}
   .bmeter .tr{display:none}
+  .mstage{top:64px;bottom:auto;aspect-ratio:4/3;height:auto}
+  .mshade{background:linear-gradient(0deg,rgba(11,13,10,1) 0%,rgba(11,13,10,0) 22%)}
+  .mpin span{display:none}
+  .mpin i{width:24px;height:24px;margin-left:-12px;font-size:11px}
+  .mpin.flip i{margin:0 -12px 0 0}
+  .mpanel{left:var(--gut);right:var(--gut);width:auto;top:calc(64px + 75vw + 14px);bottom:auto}
+  .mpanel h2{font-size:28px;margin:10px 0 10px}
+  .mpanel p{font-size:13.5px;margin-bottom:12px}
+  .mlegend{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}
+  .mlegend button{padding:7px 0;grid-template-columns:26px 1fr}
+  .mlegend b{font-size:13px}
+  .mlegend span{display:none}
+  .mlegend i{grid-row:auto;width:20px;height:20px;font-size:10px}
+  .mmeter{left:var(--gut);right:var(--gut);bottom:3vh;min-width:0;text-align:left}
+  .mstats{justify-content:start;gap:4px 20px;margin-top:12px}
+  .mstats dd{font-size:20px}
+  .ptitle{top:auto;bottom:22vh;right:var(--gut)}
+  .pshade{background:linear-gradient(0deg,rgba(10,12,9,.9) 0%,rgba(10,12,9,.55) 45%,rgba(10,12,9,0) 72%),linear-gradient(180deg,rgba(10,12,9,.55),rgba(10,12,9,0) 26%)}
+  .ptitle h2{font-size:48px}
+  .psteps{left:var(--gut);right:var(--gut);width:auto;bottom:3vh}
+  #pool .cap{bottom:12vh}
+  .mwall{gap:6px}
+  .mtile .nm{font-size:0;left:8px;bottom:6px}
+  .mtile .nm em{font-size:10px;margin:0}
+  .mview{aspect-ratio:4/3}
   .bshade{background:linear-gradient(0deg,rgba(10,12,9,.92) 0%,rgba(10,12,9,.6) 42%,rgba(10,12,9,0) 70%),linear-gradient(180deg,rgba(10,12,9,.78),rgba(10,12,9,0) 34%)}
   .bmeter{text-shadow:0 1px 14px rgba(0,0,0,.6)}
   .viewer{aspect-ratio:4/3}
@@ -427,7 +534,9 @@ footer .bottom{grid-column:1/-1;display:flex;justify-content:space-between;gap:2
   <nav id="nav" aria-label="Основная навигация">
     <a href="#build">Как строим</a>
     <a href="#projects">Проекты</a>
+    <a href="#masterplan">Генплан</a>
     <a href="#interiors">Интерьеры</a>
+    <a href="#materials">Материалы</a>
     <a href="#services">Услуги</a>
     <a href="#cost">Стоимость</a>
     <a href="#yield">Доходность</a>
@@ -563,6 +672,54 @@ footer .bottom{grid-column:1/-1;display:flex;justify-content:space-between;gap:2
   </div>
 </section>
 
+<!-- ============ MASTERPLAN: crane move top-down → 3/4 aerial, legend on the plan frames ============ -->
+<section id="masterplan" class="track" style="--h:420vh" aria-label="Генплан участка">
+  <div class="pin">
+    <div class="mstage">
+      <canvas class="seq" id="cvPlan" role="img" aria-label="Генплан участка: вид сверху, затем камера поднимается в аэровид 3/4"></canvas>
+      <div class="mgrid" id="mpGrid" aria-hidden="true"></div>
+      <div class="mshade"></div>
+      <div class="mpins" id="mpPins" aria-hidden="true"></div>
+    </div>
+    <div class="mpanel">
+      <div class="eyebrow">Генплан</div>
+      <h2>Генплан участка</h2>
+      <p>Сначала — участок, потом — дом. Вилла, бассейны и сад вписаны между сохранёнными деревьями, чтобы джунгли остались вокруг.</p>
+      <ol class="mlegend" id="mpLegend" aria-label="Легенда генплана"></ol>
+    </div>
+    <div class="mmeter">
+      <div class="vw" id="mpView" aria-live="polite">Вид сверху</div>
+      <div class="tr"><i id="mpBar"></i></div>
+      <dl class="mstats">
+        <div><dt>Участок</dt><dd>4<small>сот.</small></dd></div>
+        <div><dt>Застройка</dt><dd>32<small>%</small></dd></div>
+        <div><dt>Зелень</dt><dd>55<small>%</small></dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<!-- ============ POOL: golden-hour dolly along the twin pools ============ -->
+<section id="pool" class="track" style="--h:460vh" aria-label="Жизнь у воды">
+  <div class="pin">
+    <canvas class="seq" id="cvPool" role="img" aria-label="Камера проезжает вдоль двух бассейнов и каменной террасы в золотой час"></canvas>
+    <div class="ptint" id="poolTint"></div>
+    <div class="pshade"></div>
+    <div class="ptitle" id="poolTitle">
+      <div class="eyebrow">Ландшафт и бассейн</div>
+      <h2>Жизнь у воды</h2>
+      <p>Золотой час на террасе: два бассейна, тёплый камень и гостиная, которая открывается прямо к воде.</p>
+    </div>
+    <div class="cap" data-a=".13" data-b=".40"><div class="k">01 · Бассейны</div><h2>Два бассейна — одна линия воды</h2><p>Пара переливных чаш 4 × 8 м с подогревом и мозаикой цвета лагуны. Между ними — каменный мост прямо к гостиной.</p></div>
+    <div class="cap" data-a=".42" data-b=".68"><div class="k">02 · Терраса</div><h2>Тёплый камень под ногами</h2><p>Настил из андезита с термообработкой: не скользит, не нагревается на солнце и не боится хлора.</p></div>
+    <div class="cap" data-a=".70" data-b="1.2"><div class="k">03 · Жизнь снаружи</div><h2>Гостиная под открытым небом</h2><p>Порталы 3,4 м уходят в стену — кухня, лаунж и бассейн становятся одним пространством. Вынос кровли 2 м даёт тень и укрытие от дождя.</p></div>
+    <nav class="psteps" id="poolSteps" aria-label="Жизнь у воды: разделы">
+      <div class="bar"><i></i></div>
+      <ol><li><button type="button"><em>01</em>Бассейны</button></li><li><button type="button"><em>02</em>Терраса</button></li><li><button type="button"><em>03</em>Снаружи</button></li></ol>
+    </nav>
+  </div>
+</section>
+
 <!-- ============ INTERIORS: stills with hotspots ============ -->
 <section class="sec light-2" id="interiors">
   <div class="head rv">
@@ -578,6 +735,24 @@ footer .bottom{grid-column:1/-1;display:flex;justify-content:space-between;gap:2
       <div class="snav"><button class="ibtn" id="stPrev" aria-label="Предыдущий кадр">←</button><button class="ibtn" id="stNext" aria-label="Следующий кадр">→</button></div>
     </div>
     <div class="thumbs" id="thumbs" role="tablist" aria-label="Кадры интерьера"></div>
+  </div>
+</section>
+
+<!-- ============ MATERIALS: material wall ============ -->
+<section class="sec light" id="materials">
+  <div class="head rv">
+    <div><div class="eyebrow">Материалы</div><h2 class="h2">Материалы,<br>которые стареют красиво</h2></div>
+    <p class="lead">Мы работаем с ограниченным набором проверенных материалов и знаем каждого поставщика. Наведите или нажмите на плитку — откроется крупный план и паспорт материала.</p>
+  </div>
+  <div class="mat rv" id="mat">
+    <div class="mview" id="matView"><img alt=""><img alt=""><span class="pill mtag">Крупный план</span></div>
+    <div class="mwall" id="matWall" role="tablist" aria-label="Материалы виллы"></div>
+    <div class="mspec" id="matPanel" role="tabpanel" aria-live="polite">
+      <div class="ix" id="msIdx">01 / 04</div>
+      <h3 id="msName">—</h3>
+      <p id="msText"></p>
+      <dl id="msSpec"></dl>
+    </div>
   </div>
 </section>
 
@@ -730,11 +905,11 @@ footer .bottom{grid-column:1/-1;display:flex;justify-content:space-between;gap:2
 <footer>
   <div><span class="logo">LAVILLA</span>Дизайн и строительство вилл на Бали. Архитектура, интерьеры, ландшафт и управление недвижимостью.</div>
   <div><h4>Студия</h4><a href="#build">Как строим</a><a href="#process">Процесс</a><a href="#services">Услуги</a></div>
-  <div><h4>Проекты</h4><a href="#projects">Виллы</a><a href="#interiors">Интерьеры</a><a href="#daynight">День и ночь</a></div>
+  <div><h4>Проекты</h4><a href="#projects">Виллы</a><a href="#daynight">День и ночь</a><a href="#masterplan">Генплан участка</a><a href="#pool">Жизнь у воды</a><a href="#interiors">Интерьеры</a><a href="#materials">Материалы</a></div>
   <div><h4>Инвестору</h4><a href="#cost">Стоимость</a><a href="#yield">Доходность</a><a href="#contacts">Контакты</a></div>
   <div class="bottom"><span>© 2026 LAVILLA</span><span>Все цифры на сайте демонстрационные</span></div>
 </footer>
 
-<script type="module" src="assets/js/site.js"></script>
+<script type="module" src="assets/js/site.js?v=4k1"></script>
 </body>
 </html>

@@ -12,3 +12,7 @@ render/final_all_shots.jpg
 *.zip
 __pycache__/
 .DS_Store
+render/web_dl/
+render/previews/
+render/*.jpg
+render/_prev.py
