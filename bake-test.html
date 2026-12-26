@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Bake Test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2126; color: #e8e8e8; font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas#c { display: block; width: 100vw; height: 100vh; }
+  #ui { position: fixed; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100vw - 24px); }
+  #ui button { background: #2c333b; color: #e8e8e8; border: 1px solid #47515c; border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  #ui button.on { background: #3d6fa8; border-color: #5b8fcb; }
+  #status { position: fixed; bottom: 12px; left: 12px; background: #0009; padding: 6px 10px; border-radius: 6px; max-width: calc(100vw - 260px); }
+  #tex { position: fixed; right: 12px; bottom: 12px; width: 220px; height: 220px; border: 1px solid #47515c; background: #000; cursor: zoom-in; image-rendering: auto; }
+  #tex.big { width: min(90vw, 90vh); height: min(90vw, 90vh); cursor: zoom-out; }
+  @media (max-width: 600px) { #tex { width: 120px; height: 120px; } #status { max-width: calc(100vw - 160px); } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+  <button id="bPhoto">Photo view</button>
+  <button id="bBack">Mirrored view</button>
+  <button id="bOrig">Show original texture</button>
+  <button id="bRebake">Re-bake</button>
+</div>
+<div id="status">loading…</div>
+<img id="tex" alt="baked texture (v = 0 at top, glTF image layout)" title="baked texture — click to enlarge">
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { bakePhoto, mirroredCamera } from './assets/js/photobake.js?v=3';
+
+const statusEl = document.getElementById('status');
+const say = (t) => { statusEl.textContent = t; };
+
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight, false);
+// no tone mapping + unlit material: from the photo camera the bake should reproduce the photo's pixels
+renderer.toneMapping = THREE.NoToneMapping;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fb4c8);
+scene.add(new THREE.GridHelper(60, 30, 0x445566, 0x667788));
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 1000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+
+// the photo camera, exactly as index.html's PHOTO
+const PHOTO = { pos: [19.9, 1.5, 19.4], tgt: [0, 5.2, 0], fov: 40, aspect: 734 / 451 };
+const projCam = new THREE.PerspectiveCamera(PHOTO.fov, PHOTO.aspect, 1, 400);
+projCam.position.set(...PHOTO.pos); projCam.lookAt(...PHOTO.tgt);
+projCam.updateProjectionMatrix(); projCam.updateMatrixWorld();
+const backCam = mirroredCamera(projCam, new THREE.Vector3(0, 0, 0));
+
+try {
+  const [photo, gltf] = await Promise.all([
+    new THREE.TextureLoader().loadAsync('assets/hero_clean.jpg'),
+    new GLTFLoader().loadAsync('assets/villa.glb'),
+  ]);
+  // raw sRGB (NoColorSpace): photobake decodes it itself
+  photo.colorSpace = THREE.NoColorSpace; photo.minFilter = THREE.LinearFilter; photo.generateMipmaps = false;
+
+  // placeholder transform, same order as index.html: rotate, fit the rotated bbox, base at y = 0.6
+  const model = gltf.scene;
+  model.rotation.y = -90 * Math.PI / 180;
+  model.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(model);
+  const size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3());
+  const fit = new THREE.Group(); fit.add(model);
+  model.position.sub(ctr);
+  fit.scale.set(20 / size.x, 8.4 / size.y, 14 / size.z);
+  fit.position.set(0, 0.6 + 4.2, 0);
+  scene.add(fit);
+  scene.updateMatrixWorld(true);
+
+  let mesh = null;
+  model.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+  if (!mesh) throw new Error('no mesh in villa.glb');
+  const origMap = mesh.material.map;
+  if (origMap) origMap.colorSpace = THREE.SRGBColorSpace;
+
+  const bakedMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const origMat = new THREE.MeshBasicMaterial({ map: origMap, side: THREE.DoubleSide });
+  mesh.material = bakedMat;
+
+  async function bake() {
+    say('baking…');
+    const t0 = performance.now();
+    if (bakedMat.map) bakedMat.map.userData.renderTarget.dispose();
+    const tex = await bakePhoto(renderer, mesh, {
+      projectors: [
+        { camera: projCam, photo, weight: 1 },
+        { camera: backCam, photo, weight: 0.6, flipX: true },
+      ],
+      size: 2048, baseMap: origMap, depthBias: 0.35, dilate: 8, exposure: 1.0,
+    });
+    bakedMat.map = tex; bakedMat.needsUpdate = true;
+    const ms = (performance.now() - t0).toFixed(0);
+    showTexture(tex.userData.renderTarget);
+    say(`baked 2048² in ${ms} ms — drag to orbit; "Photo view" should match hero_clean.jpg`);
+  }
+
+  function showTexture(rt) {
+    const w = rt.width, h = rt.height, buf = new Uint8Array(w * h * 4);
+    renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);        // sRGB-encoded bytes, row 0 = v 0
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.putImageData(new ImageData(new Uint8ClampedArray(buf.buffer), w, h), 0, 0);   // v = 0 on top, like the glTF PNG
+    document.getElementById('tex').src = c.toDataURL('image/png');
+  }
+
+  function viewFrom(cam) {
+    camera.position.copy(cam.position);
+    const dir = cam.getWorldDirection(new THREE.Vector3());
+    controls.target.copy(cam.position).addScaledVector(dir, cam.position.length());
+    camera.fov = camera.aspect > cam.aspect
+      ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * cam.aspect / camera.aspect))
+      : cam.fov;
+    camera.updateProjectionMatrix();
+    controls.update();
+  }
+
+  document.getElementById('bPhoto').onclick = () => viewFrom(projCam);
+  document.getElementById('bBack').onclick = () => viewFrom(backCam);
+  const bOrig = document.getElementById('bOrig');
+  bOrig.onclick = () => {
+    const orig = mesh.material === bakedMat;
+    mesh.material = orig ? origMat : bakedMat;
+    bOrig.classList.toggle('on', orig);
+  };
+  document.getElementById('bRebake').onclick = () => bake().catch((e) => say('bake failed: ' + e.message));
+  document.getElementById('tex').onclick = (e) => e.currentTarget.classList.toggle('big');
+
+  viewFrom(projCam);
+  await bake();
+} catch (e) {
+  console.error(e); say('error: ' + e.message);
+}
+
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+});
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>

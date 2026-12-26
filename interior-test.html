@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interior Test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; font: 13px/1.3 system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #ui { position: fixed; left: 10px; top: 10px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 95vw; }
+  #ui button, #ui label { background: rgba(20,20,20,.75); color: #eee; border: 1px solid #555; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+  #info { position: fixed; left: 10px; bottom: 10px; color: #ddd; background: rgba(0,0,0,.55); padding: 5px 8px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="ui"></div>
+<div id="info">loading…</div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+import { buildInterior } from './assets/js/interior.js';
+
+const G0 = 0.6, C1 = 3.5, F2 = 4.2;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.8;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.05, 400);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+const hdr = await new RGBELoader().loadAsync('assets/pbr/sky_2k.hdr');
+hdr.mapping = THREE.EquirectangularReflectionMapping;
+scene.environment = pmrem.fromEquirectangular(hdr).texture;
+scene.background = hdr;
+
+scene.add(new THREE.HemisphereLight(0xd6e6ff, 0x47583a, 0.35));
+const sun = new THREE.DirectionalLight(0xfff2df, 3.2);
+sun.position.set(18, 26, 30); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 90 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun);
+
+// ---- simple room shell ----
+const shell = new THREE.Group(); scene.add(shell);
+const std = o => new THREE.MeshStandardMaterial(o);
+const B = (parent, mat, x0, y0, z0, x1, y1, z1, shadow = true) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
+  m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m;
+};
+const stone = std({ color: 0xd6d0c4, roughness: .7 });
+const walnut = std({ color: 0x4c3121, roughness: .58 });
+const glass = new THREE.MeshPhysicalMaterial({ color: 0x95acb0, roughness: .03, metalness: .15, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide });
+const ceilMat = std({ color: 0xb98352, roughness: .62 });
+B(shell, std({ color: 0x4b6a33, roughness: 1 }), -40, -.01, -40, 40, 0, 40);
+B(shell, std({ color: 0xb8b3a9, roughness: .9 }), -8, 0, -5, 8, G0, 4.6);
+B(shell, stone, -7.5, G0, -4.5, 7.5, G0 + .002, 4.5);
+B(shell, walnut, -7.5, G0, -4.62, 7.5, C1, -4.42);
+const ceiling = B(shell, ceilMat, -8.5, C1, -5.5, 8.5, F2, 5.5);
+B(shell, glass, -7.5, G0, 4.5, 7.5, C1, 4.52, false);
+B(shell, glass, -7.52, G0, -4.5, -7.5, C1, 4.5, false);
+B(shell, glass, 7.5, G0, -4.5, 7.52, C1, 4.5, false);
+for (let i = 0; i < 12; i++) { const y = G0 + (i + 1) * .26, z = 2.6 - i * .45; B(shell, std({ color: 0xb98352, roughness: .6 }), 6.0, y - .07, z - .45, 7.35, y, z); }
+for (const p of [[-4.5, 3.4, -1], [0, 3.3, -2.6], [3.6, 3.4, -2.6], [5, 3.2, 1.5]]) { const l = new THREE.PointLight(0xffc98a, 5, 14, 2); l.position.set(...p); scene.add(l); }
+
+const groundGroup = new THREE.Group(); groundGroup.name = 'Li'; scene.add(groundGroup);
+const upperGroup = new THREE.Group(); upperGroup.name = 'Lu'; scene.add(upperGroup);
+B(upperGroup, std({ color: 0xb98352, roughness: .62 }), -8, F2 - .001, -5, 8, F2 + .001, 4.3);
+B(upperGroup, walnut, -8, F2, -5, 8, F2 + 1.8, -4.75);
+const upLight = new THREE.PointLight(0xffc98a, 4, 12, 2); upLight.position.set(-3, 7, -1.5); upperGroup.add(upLight);
+
+const t0 = performance.now();
+const { meshes, lights } = await buildInterior({ groundGroup, upperGroup, G0, C1, F2 });
+document.getElementById('info').textContent = `meshes ${meshes.length}, lights ${lights.length}, ${(performance.now() - t0 | 0)} ms`;
+window.__interior = { meshes, lights, scene, camera, controls, renderer };
+
+// ---- camera presets ----
+const eye = 2.2;
+const walk = [[0.75, 5.6], [0.5, 2.3], [-1, 0.6], [1.6, 0.2], [-2.25, -1.6], [-2.25, 1.2]];
+const looks = [[0.5, 2.3], [-1, 0.6], [-4.6, -2.2], [3.6, -2.2], [-5, -1.2], [-5.5, -2.8]];
+const ui = document.getElementById('ui');
+const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; ui.appendChild(b); return b; };
+const view = (p, t) => { camera.position.set(...p); controls.target.set(...t); controls.update(); };
+walk.forEach((p, i) => btn(`P${i + 1}`, () => { ceiling.visible = true; upperGroup.visible = true; view([p[0], eye, p[1]], [looks[i][0], 1.4, looks[i][1]]); }));
+btn('Ground top', () => { ceiling.visible = false; upperGroup.visible = false; view([0, 16, 9], [-.5, 0, -1]); });
+btn('Upper top', () => { ceiling.visible = true; upperGroup.visible = true; view([-1, 13, 7], [-2, F2, -2]); });
+btn('Bedroom', () => { ceiling.visible = true; upperGroup.visible = true; view([-2.2, F2 + 1.7, 0.5], [-4.7, F2 + .4, -3.6]); });
+window.__view = (i) => ui.children[i].click();
+const qv = new URLSearchParams(location.search).get('view');
+ui.children[qv != null ? +qv : 2].click();
+if (qv != null) { ui.style.display = 'none'; document.getElementById('info').style.display = 'none'; }
+let frames = 0;
+
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); if (++frames === 30) document.title = 'READY'; });
+</script>
+</body>
+</html>

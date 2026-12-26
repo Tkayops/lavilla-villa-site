@@ -1,0 +1,64 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>GLB Calibration</title>
+<style>
+html,body{margin:0;background:#222;color:#ddd;font:12px monospace}
+#wrap{position:relative;width:min(1101px,100vw);aspect-ratio:734/451}
+#wrap canvas,#wrap img{position:absolute;left:0;top:0;width:100%;height:100%}
+#ph{pointer-events:none;opacity:.5}
+#info{padding:4px}
+</style></head>
+<body>
+<div id="wrap"><canvas id="c"></canvas><img id="ph" src="assets/hero_clean.jpg"></div>
+<div id="info"></div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const W = 1101, H = 677;
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x202020);
+const PHOTO = { pos: [19.9, 1.5, 19.4], tgt: [0, 5.2, 0], fov: 40, aspect: 734 / 451 };
+const cam = new THREE.PerspectiveCamera(PHOTO.fov, PHOTO.aspect, 0.5, 400);
+cam.position.set(...PHOTO.pos); cam.lookAt(...PHOTO.tgt); cam.updateMatrixWorld();
+// plinth top reference grid
+const grid = new THREE.GridHelper(40, 40, 0x0088ff, 0x004488); grid.position.y = 0.6; scene.add(grid);
+const gltf = await new GLTFLoader().loadAsync('assets/villa.glb');
+const src = gltf.scene;
+src.traverse(o => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+  const m = o.material.map; if (m) m.colorSpace = THREE.SRGBColorSpace;
+  o.material = new THREE.MeshBasicMaterial({ map: m, side: THREE.DoubleSide }); } });
+let root = null;
+const T = { rotY: -90, sx: 20, sy: 8.4, sz: 14, x: 0, y: 4.8, z: 0, edges: true, edgeAngle: 30 };
+function build() {
+  if (root) scene.remove(root);
+  const model = src.clone(true);
+  model.rotation.y = T.rotY * Math.PI / 180; model.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(model), size = bb.getSize(new THREE.Vector3()), ctr = bb.getCenter(new THREE.Vector3());
+  const fit = new THREE.Group(); fit.add(model);
+  model.position.sub(ctr);
+  fit.scale.set(T.sx / size.x, T.sy / size.y, T.sz / size.z);
+  fit.position.set(T.x, T.y, T.z);
+  if (T.edges) model.traverse(o => { if (o.isMesh) {
+    const e = new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, T.edgeAngle), new THREE.LineBasicMaterial({ color: 0xff0000 }));
+    o.add(e); } });
+  root = fit; scene.add(root);
+  renderer.render(scene, cam);
+  document.getElementById('info').textContent = JSON.stringify(T);
+}
+// project a world point to photo px (734x451)
+window.proj = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam); return [(v.x + 1) / 2 * 734, (1 - v.y) / 2 * 451]; };
+window.setT = (o = {}) => { Object.assign(T, o); build(); return T; };
+window.setOpacity = a => { document.getElementById('ph').style.opacity = a; };
+window.toggleMesh = v => { root.traverse(o => { if (o.isMesh) o.material.visible = v; }); renderer.render(scene, cam); };
+window.ready = true;
+build();
+</script>
+</body></html>

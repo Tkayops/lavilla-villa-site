@@ -1,0 +1,14 @@
+# render outputs and working files (rebuilt from render/ scripts; large)
+render/frames/
+render/frames_v2/
+render/test_frames/
+render/*.blend
+render/*.blend1
+render/*.zip
+render/*_contact.jpg
+render/*_sheet.jpg
+render/stills_grid.jpg
+render/final_all_shots.jpg
+*.zip
+__pycache__/
+.DS_Store
